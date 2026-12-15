@@ -119,7 +119,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/crhywun/colab-llm/main/scrip
 
 | Notebook | 内容 | 模型名 | 上下文 | 实测 |
 | --- | --- | --- | --- | --- |
-| `12_serve_deepseek_v4_flash` | [DeepSeek V4.1 Flash 1214 无审查版](https://huggingface.co/AtomicChat/DeepSeek-V4.1-Flash-1214-Uncensored-GSQ-RCO-GGUF) GSQ-RCO GGUF，自动选择可用量化并支持多并发 | `deepseek-v4.1-flash` | 256K | 未实测 |
+| `12_serve_deepseek_v4_flash` | [DeepSeek V4.1 Flash 1214 无审查版](https://huggingface.co/AtomicChat/DeepSeek-V4.1-Flash-1214-Uncensored-GSQ-RCO-GGUF) GSQ-RCO GGUF；23GB GPU 自动 offload，需足够主机内存 | `deepseek-v4.1-flash` | 32K（可调） | 未实测 |
 | `08_serve_qwen4` | [千问4 35B 无审查版](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF) Q8，能看图 | `qwen4-35b` | 1M | ✅ 175–235 tok/s；5 万 token 对话首字约 0.6 秒 |
 | `09_serve_qwen4_dflash2` | [dealignai 千问4 无审查版](https://huggingface.co/dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF) Q8 + **DFlash2 加速**（不影响质量，写代码/数学更快），能看图 | `qwen4-35b` | 1M | 未实测 |
 | `11_serve_qwen4_basalt` | **最快**：千问4 无审查版（[Shockem/kitaniai NVFP4](https://huggingface.co/Shockem/Qwen4-35B-A3B-Uncensored-NVFP4-Basalt)）+ [Basalt](https://github.com/jesdga95/basalt) 引擎 + DFlash2；4 位量化，中文质量略低于 Q8；**只能用 G4** | `qwen4-35b` | 1M | ✅ 短提示词：代码 670–717、数学 600–725、中文 270–280 tok/s；实际用 OpenCode（上下文 1–5 万）400–550，接近 1M 时 200–280；读长文 2.5–3.4 万 tok/s |
