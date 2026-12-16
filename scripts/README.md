@@ -19,8 +19,15 @@ run` directly also loads the model locally in BF16.
   as video metadata so the processor can construct correct frame timestamps
 - Model: `Cloudflare/clef-flash`, BF16, 16K input limit
 
-Edit `config.yaml` to change the scan directories, supported extensions,
-sampling, questions, weights, or thresholds. Video files are read-only.
+`config.yaml` contains runtime/model/scanning/scoring settings;
+`questions.yaml` contains only evaluation questions and weights. In Colab,
+`MyDrive/Clef-Flash-questions.yaml` takes precedence when present, otherwise
+the repository's `questions.yaml` is used. The authenticated settings page
+can edit and save that file directly to Drive.
+
+Each run writes to a separate date-stamped directory under the configured
+`scan.results_dir` (for example `run-20261216-060240`). Video files are
+read-only.
 Clef-Flash receives sampled frames, not audio; the quality question therefore
 scores visuals only.
 
@@ -38,12 +45,22 @@ Then run from the repository root:
 python scripts/video_curator.py --config scripts/config.yaml validate
 python scripts/video_curator.py --config scripts/config.yaml list
 python scripts/video_curator.py --config scripts/config.yaml run
-python scripts/video_curator.py --config scripts/config.yaml recompute
+python scripts/video_curator.py --config scripts/config.yaml --questions scripts/questions.yaml validate
+python scripts/video_curator.py --config scripts/config.yaml --questions scripts/questions.yaml run
+python scripts/video_curator.py --config scripts/config.yaml --questions scripts/questions.yaml recompute
 ```
 
 `run` retries records with `error` status and skips completed files.
-`recompute` recalculates scores from cached answers without running the model.
-Results are written under the configured `scan.results_dir`.
+Each `run` creates a uniquely named result directory. `recompute` recalculates
+scores from cached answers in the latest run directory (or the directory passed
+with `--results-dir`) without running the model.
+
+In the Colab notebook, the configuration website listens on port 9178. For a
+fixed Cloudflare Tunnel, configure `CF_WEB_HOSTNAME` as a Public Hostname
+routed to `http://localhost:9178`; the website and API use the notebook's
+`LLM_API_KEY`. Saving in the website immediately writes the questions/weights
+to Drive, while the notebook waits for the website's run button before starting
+`video_curator.py`.
 
 The default model weights require about 20 GB in BF16; longer inputs and
 video processing need additional GPU memory.

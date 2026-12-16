@@ -32,6 +32,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime
 from contextlib import nullcontext
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
@@ -77,9 +78,17 @@ class Config:
     questions: List[Question]
 
     @classmethod
-    def load(cls, path: Path) -> "Config":
+    def load(cls, path: Path, questions_path: Optional[Path] = None) -> "Config":
         with open(path, "r", encoding="utf-8") as f:
             raw = yaml.safe_load(f) or {}
+        if questions_path is not None:
+            with open(questions_path, "r", encoding="utf-8") as f:
+                question_data = yaml.safe_load(f) or {}
+            raw["questions"] = (
+                question_data.get("questions", [])
+                if isinstance(question_data, dict)
+                else question_data
+            )
         model = raw.get("model", {}) or {}
         scan = raw.get("scan", {}) or {}
         scoring = raw.get("scoring", {}) or {}
@@ -665,8 +674,8 @@ def cmd_validate(cfg: Config, args) -> None:
 
 
 def cmd_recompute(cfg: Config, args) -> None:
-    results_dir = Path(args.results_dir) if args.results_dir else Path(
-        cfg.scan.get("results_dir", DEFAULT_RESULTS_DIR)
+    results_dir = Path(args.results_dir) if args.results_dir else latest_results_dir(
+        Path(cfg.scan.get("results_dir", DEFAULT_RESULTS_DIR))
     )
     jsonl = results_dir / JSONL_NAME
     records = load_records(jsonl)
@@ -710,6 +719,33 @@ def load_local_model(cfg: Config):
     )
 
 
+def new_results_dir(base_dir: Path) -> Path:
+    """Create a unique, date-stamped directory for one independent evaluation."""
+    base_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    suffix = 1
+    while True:
+        name = f"run-{stamp}" if suffix == 1 else f"run-{stamp}-{suffix - 1:02d}"
+        candidate = base_dir / name
+        try:
+            candidate.mkdir()
+        except FileExistsError:
+            suffix += 1
+            continue
+        return candidate
+
+
+def latest_results_dir(base_dir: Path) -> Path:
+    """Use an explicitly populated result directory or the most recent run."""
+    if (base_dir / JSONL_NAME).is_file():
+        return base_dir
+    runs = sorted(
+        (path for path in base_dir.glob("run-*") if path.is_dir()),
+        key=lambda path: path.name,
+    )
+    return runs[-1] if runs else base_dir
+
+
 def cmd_run(
     cfg: Config,
     args,
@@ -719,8 +755,8 @@ def cmd_run(
 ) -> None:
     if model is None or processor is None:
         model, processor = load_local_model(cfg)
-    results_dir = Path(args.results_dir) if args.results_dir else Path(
-        cfg.scan.get("results_dir", DEFAULT_RESULTS_DIR)
+    results_dir = Path(args.results_dir) if args.results_dir else new_results_dir(
+        Path(cfg.scan.get("results_dir", DEFAULT_RESULTS_DIR))
     )
     results_dir.mkdir(parents=True, exist_ok=True)
     jsonl = results_dir / JSONL_NAME
@@ -792,6 +828,11 @@ def main(
 
     ap = argparse.ArgumentParser(description="视频筛选器 (local Clef-Flash)")
     ap.add_argument("--config", default=str(APP_DIR / "config.yaml"), help="配置文件路径")
+    ap.add_argument(
+        "--questions",
+        default=None,
+        help="问题/权重 YAML 文件 (默认使用 config 同目录的 questions.yaml)",
+    )
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_run = sub.add_parser("run", help="扫描并评估视频")
@@ -808,7 +849,12 @@ def main(
     p_list = sub.add_parser("list", help="列出将被扫描的视频")
 
     args = ap.parse_args(argv)
-    cfg = Config.load(Path(args.config))
+    config_path = Path(args.config)
+    questions_path = Path(args.questions) if args.questions else config_path.with_name("questions.yaml")
+    cfg = Config.load(
+        config_path,
+        questions_path=questions_path if questions_path.is_file() else None,
+    )
 
     if args.cmd == "run":
         cmd_run(cfg, args, model=model, processor=processor, inference_lock=inference_lock)
