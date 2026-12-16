@@ -13,6 +13,7 @@
 | **质量最好**（G4 / H100 都行） | `09_serve_qwen4_dflash2.ipynb` | `qwen4-35b` |
 | 聊天 + **生图** | `07_serve_qwen4_h3image.ipynb` | `qwen4-35b`（生图见第 5 节） |
 | 多人同时用 | `03_serve_flash_next.ipynb` | `qwen3.8-flash-next` |
+| **视频结构化检测** | `13_serve_clef_flash.ipynb` | `clef-flash`（`/v1/systemone`） |
 | 其他组合 | 见第 6 节「全部 notebook」 | |
 
 都需要 **Colab Pro / Pro+**，运行时选 **G4**（96GB 显存）。
@@ -119,6 +120,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/crhywun/colab-llm/main/scrip
 
 | Notebook | 内容 | 模型名 | 上下文 | 实测 |
 | --- | --- | --- | --- | --- |
+| `13_serve_clef_flash` | [Cloudflare Clef-Flash](https://huggingface.co/Cloudflare/clef-flash) 9B BF16，支持文本/图像/视频的结构化决策；隧道建立后递归评估 Drive 视频并保存 JSONL/CSV | `clef-flash`（SystemOne API） | 16K（可按显存调整） | 官方模型卡在 H200 上测试 |
 | `12_serve_deepseek_v4_flash` | [DeepSeek V4.1 Flash 1214 无审查版](https://huggingface.co/AtomicChat/DeepSeek-V4.1-Flash-1214-Uncensored-GSQ-RCO-GGUF) GSQ-RCO GGUF，自动选择可用量化并支持多并发 | `deepseek-v4.1-flash` | 256K | 未实测 |
 | `08_serve_qwen4` | [千问4 35B 无审查版](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF) Q8，能看图 | `qwen4-35b` | 1M | ✅ 175–235 tok/s；5 万 token 对话首字约 0.6 秒 |
 | `09_serve_qwen4_dflash2` | [dealignai 千问4 无审查版](https://huggingface.co/dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF) Q8 + **DFlash2 加速**（不影响质量，写代码/数学更快），能看图 | `qwen4-35b` | 1M | 未实测 |
@@ -132,6 +134,14 @@ bash <(curl -fsSL https://raw.githubusercontent.com/crhywun/colab-llm/main/scrip
 | `01_download_to_drive` | 旧工具：把模型存到 Drive。现在的 notebook 都直接从 Hugging Face 下载，用不到了 | | | |
 
 `05_bench_*.json`、`05_gpqa50_*.jsonl` 是测试记录（速度测试、GPQA 抽样 50 题）。
+
+### Clef-Flash 视频检测（13）
+
+`13_serve_clef_flash.ipynb` 使用 BF16 原精度权重（约 20 GB；长上下文和视频帧会额外占用显存），加载官方 `joint_schema_model.py`，并通过 Cloudflare 隧道提供带 Bearer key 保护的 `POST /v1/systemone` 端点。Clef-Flash 是结构化决策模型，不是自由文本聊天模型。
+
+隧道就绪后，notebook 会运行 `scripts/clef_video_curator.py`，递归扫描 `MyDrive/Mydiver/HDD备份` 下配置中列出的**视频格式**，最多均匀采样 8 帧/视频；断点记录和 CSV 结果存入 `MyDrive/Mydiver/Clef-Flash-results`。如 Drive 中目录名称不同，可改 `scripts/clef_video_curator_config.yaml` 的 `scan.root`。该源程序只评估受支持的视频文件，不会修改或删除备份文件。Clef-Flash 的视频输入按采样帧处理，不检查音轨，因此质量题只评估画面。模型权重和评估结果保留在 Colab/Google Drive，不会发送给 Gemini API。
+
+Notebook 会从仓库下载配置和 Python 源码；在 Colab 中上传 notebook 后，需能访问此 GitHub 仓库的 `main` 分支。
 
 ---
 
