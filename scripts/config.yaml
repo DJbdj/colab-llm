@@ -10,12 +10,12 @@ model:
 
 scan:
   directories:
-    - "/content/drive/MyDrive/Mydiver/HDD备份"
+    - "/content/drive/MyDrive/HDD备份"
   extensions: [mp4, m4v, mov, avi, flv, webm, wmv, 3gp, 3gpp, mpg, mpeg]
   concurrency: 1
   trust_filename: false
   use_metadata: true
-  results_dir: "/content/drive/MyDrive/Mydiver/Clef-Flash-results"
+  results_dir: "/content/drive/MyDrive/Clef-Flash-results"
 
 duration_buckets:
   short: 600
