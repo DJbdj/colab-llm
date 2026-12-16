@@ -1,0 +1,5 @@
+PyYAML>=6.0
+Pillow
+opencv-python-headless
+fastapi
+uvicorn

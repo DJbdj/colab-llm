@@ -1,0 +1,35 @@
+# Runtime settings for the Ollama Clef 27B video evaluator.
+# Evaluation questions and weights are shared with scripts/questions.yaml.
+model:
+  id: clef:27b
+  num_ctx: 16384
+  keep_alive: 30m
+  request_timeout_seconds: 900
+  temperature: 0.0
+  kv_cache_type: f16
+
+video:
+  window_sec: 30
+  overlap_sec: 0
+  frames_per_window: 4
+  max_side: 1024
+  image_format: jpeg
+  jpeg_quality: 92
+  candidates_per_frame: 3
+
+scan:
+  directories:
+    - "/content/drive/MyDrive/HDD备份"
+  extensions: [mp4, m4v, mov, avi, flv, webm, wmv, 3gp, 3gpp, mpg, mpeg]
+  concurrency: 1
+  use_metadata: true
+  results_dir: "/content/drive/MyDrive/Clef-27B-results"
+
+duration_buckets:
+  short: 600
+  long: 3600
+
+scoring:
+  pass_threshold: 75
+  review_threshold: 50
+  min_confidence: 0.60
