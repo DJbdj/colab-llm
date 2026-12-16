@@ -17,6 +17,8 @@ run` directly also loads the model locally in BF16.
 - Up to 8 uniformly sampled frames per video
 - Original frame rate and total frame count are passed with sample-relative
   frame indices, so the processor indexes the sampled frame array safely
+- The Colab notebook prints the downloaded and imported source SHA-256 and
+  refuses to evaluate if the source file changed after it was imported
 - Model: `Cloudflare/clef-flash`, BF16, 16K input limit
 
 `config.yaml` contains runtime/model/scanning/scoring settings;
@@ -64,6 +66,14 @@ button; `web_response_poller.py` waits for and claims that request, then
 `curator_runner.py` snapshots its exact questions/weights and invokes
 `video_curator.py` in-process with the already-loaded model. The notebook runs
 these modules in separate cells, so progress and errors remain visible there.
+
+If Colab reports a frame index outside the sampled frame array (for example,
+index 15 with 8 sampled frames), it is running stale curator code: current code
+uses sample-relative indices. Restart the Colab runtime and run the notebook
+cells from the beginning so both the downloaded script and imported module are
+fresh. The notebook reports their SHA-256 values and detects a download/import
+mismatch before evaluation; the curator also rejects invalid indices with an
+actionable error instead of exposing a low-level indexing exception.
 
 The default model weights require about 20 GB in BF16; longer inputs and
 video processing need additional GPU memory.
