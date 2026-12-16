@@ -1,10 +1,11 @@
 import sys
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
-from scripts.video_curator import load_video_frames, validate_sampled_frame_indices
+from scripts.video_curator import load_video_frames, local_answers, validate_video_metadata
 
 
 class FakeCapture:
@@ -55,22 +56,72 @@ fake_numpy.unique = lambda values: sorted(set(values))
 
 
 class VideoFrameMetadataTests(unittest.TestCase):
-    def test_frame_indices_are_relative_to_decoded_sample(self):
+    def test_frame_indices_retain_original_video_positions(self):
         cfg = SimpleNamespace(model={"max_frames": 8})
         with patch.dict(sys.modules, {"cv2": fake_cv2, "numpy": fake_numpy}):
             frames, metadata = load_video_frames(cfg, Path("sample.mp4"))
 
         self.assertEqual(len(frames), 6)
         self.assertEqual(metadata["total_num_frames"], 100)
-        self.assertEqual(metadata["frames_indices"], list(range(len(frames))))
-        self.assertTrue(all(index < len(frames) for index in metadata["frames_indices"]))
+        self.assertEqual(metadata["frames_indices"], [0, 28, 56, 70, 84, 99])
+        validate_video_metadata(metadata, len(frames))
 
-    def test_sampled_frame_indices_reject_original_video_positions(self):
-        with self.assertRaisesRegex(ValueError, "outside the 8 supplied sampled frames"):
-            validate_sampled_frame_indices([0, 15, 30], 8)
+    def test_video_metadata_rejects_positions_outside_original_video(self):
+        metadata = {"frames_indices": [0, 100], "total_num_frames": 100}
+        with self.assertRaisesRegex(ValueError, "outside the original 100-frame video"):
+            validate_video_metadata(metadata, 2)
 
-    def test_sampled_frame_indices_accept_sample_relative_positions(self):
-        validate_sampled_frame_indices(list(range(8)), 8)
+    def test_local_inference_disables_processor_resampling_for_sampled_frames(self):
+        captured = {}
+        encoded = SimpleNamespace(questions=[])
+        fake_torch = ModuleType("torch")
+        fake_torch.inference_mode = nullcontext
+
+        class FakeModel:
+            def parameters(self):
+                return iter([SimpleNamespace(device="cpu")])
+
+            def __call__(self, _batch):
+                return [[]]
+
+        fake_model = FakeModel()
+        fake_processor = SimpleNamespace(tokenizer=SimpleNamespace(pad_token_id=0))
+
+        def encode_record(_tokenizer, record, **_kwargs):
+            captured["record"] = record
+            return encoded
+
+        fake_joint_schema_model = ModuleType("joint_schema_model")
+        fake_joint_schema_model.encode_record = encode_record
+        fake_joint_schema_model.collate_records = lambda *_args: object()
+        cfg = SimpleNamespace(model={}, questions=[])
+        metadata = {
+            "total_num_frames": 100,
+            "fps": 25,
+            "frames_indices": [0, 15, 99],
+        }
+
+        with (
+            patch.dict(
+                sys.modules,
+                {"torch": fake_torch, "joint_schema_model": fake_joint_schema_model},
+            ),
+            patch("scripts.video_curator.load_video_frames", return_value=([1, 2, 3], metadata)),
+            patch("scripts.video_curator.file_key", return_value="sample"),
+        ):
+            local_answers(
+                cfg,
+                fake_model,
+                fake_processor,
+                Path("sample.mp4"),
+                "",
+                {},
+            )
+
+        self.assertEqual(
+            captured["record"]["media_kwargs"],
+            {"video_metadata": [metadata], "do_sample_frames": False},
+        )
 
 
 if __name__ == "__main__":
