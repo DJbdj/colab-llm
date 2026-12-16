@@ -3,3 +3,4 @@ Pillow
 opencv-python-headless
 fastapi
 uvicorn
+zstandard>=0.23.0
