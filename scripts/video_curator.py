@@ -26,6 +26,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import re
 import subprocess
 import sys
@@ -314,7 +315,7 @@ def build_text_block(cfg: Config, path: Path, meta: Optional[Dict[str, Any]]) ->
 # 本地 Clef-Flash 视频输入
 # ---------------------------------------------------------------------------
 def load_video_frames(cfg: Config, path: Path):
-    """从视频均匀采样 RGB 帧，直接交给 Clef-Flash 的视频处理器。"""
+    """Return uniformly sampled RGB frames and their original video timestamps."""
     try:
         import cv2
         import numpy as np
@@ -328,20 +329,32 @@ def load_video_frames(cfg: Config, path: Path):
         raise ValueError(f"无法打开视频: {path}")
     try:
         frame_count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
+        fps = float(capture.get(cv2.CAP_PROP_FPS))
         if frame_count <= 0:
             raise ValueError(f"视频没有可读取的帧: {path}")
+        if not math.isfinite(fps) or fps <= 0:
+            raise ValueError(f"无法读取有效帧率，不能为视频帧生成时间戳: {path}")
         indexes = np.unique(
             np.linspace(0, frame_count - 1, num=min(max_frames, frame_count), dtype=int)
         )
         frames = []
+        sampled_indexes = []
         for index in indexes:
             capture.set(cv2.CAP_PROP_POS_FRAMES, int(index))
             ok, frame = capture.read()
             if ok and frame is not None:
                 frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+                sampled_indexes.append(int(index))
         if not frames:
             raise ValueError(f"无法解码视频帧: {path}")
-        return frames
+        metadata = {
+            "total_num_frames": frame_count,
+            "fps": fps,
+            "duration": frame_count / fps,
+            "frames_indices": sampled_indexes,
+            "video_backend": "opencv",
+        }
+        return frames, metadata
     finally:
         capture.release()
 
@@ -368,10 +381,12 @@ def local_answers(
     import torch
     from joint_schema_model import collate_records, encode_record
 
+    frames, video_metadata = load_video_frames(cfg, path)
     record = {
         "id": file_key(path),
         "state": text or "Evaluate the video content using the supplied questions.",
-        "videos": [load_video_frames(cfg, path)],
+        "videos": [frames],
+        "media_kwargs": {"video_metadata": [video_metadata]},
         "questions": questions,
     }
     encoded = encode_record(

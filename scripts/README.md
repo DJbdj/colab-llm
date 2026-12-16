@@ -11,10 +11,12 @@ run` directly also loads the model locally in BF16.
 
 ## Colab defaults
 
-- Input: `/content/drive/MyDrive/Mydiver/HDD备份`
-- Results: `/content/drive/MyDrive/Mydiver/Clef-Flash-results`
+- Input: `/content/drive/MyDrive/HDD备份`
+- Results: `/content/drive/MyDrive/Clef-Flash-results`
 - Video extensions: MP4, M4V, MOV, AVI, FLV, WebM, WMV, 3GP, MPG, MPEG
 - Up to 8 uniformly sampled frames per video
+- Original frame rate, total frame count, and sampled frame indices are passed
+  as video metadata so the processor can construct correct frame timestamps
 - Model: `Cloudflare/clef-flash`, BF16, 16K input limit
 
 Edit `config.yaml` to change the scan directories, supported extensions,
