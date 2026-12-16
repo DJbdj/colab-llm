@@ -139,7 +139,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/crhywun/colab-llm/main/scrip
 
 `13_serve_clef_flash.ipynb` 使用 BF16 原精度权重（约 20 GB；长上下文和视频帧会额外占用显存），加载官方 `joint_schema_model.py`，并通过 Cloudflare 隧道提供带 Bearer key 保护的 `POST /v1/systemone` 端点。Clef-Flash 是结构化决策模型，不是自由文本聊天模型。
 
-隧道就绪后，notebook 会运行用户提供的 `scripts/video_curator.py run` 源码，递归扫描 `MyDrive/HDD备份` 下配置中列出的**视频格式**，最多均匀采样 8 帧/视频；断点记录和 CSV 结果存入 `MyDrive/Clef-Flash-results`。如 Drive 中目录名称不同，可改 `scripts/config.yaml` 的 `scan.directories`。检测源码保留 `run`、`list`、`validate`、`recompute` 命令以及原有加权评分和结果格式；通过已加载的 Clef-Flash 本地推理，不会调用 Gemini，也不会修改或删除备份文件。视频只按采样帧处理，不检查音轨，因此质量题只评估画面。完整说明与依赖见 `scripts/README.md`、`scripts/requirements.txt`。
+Notebook 先在 9178 端口启动带 API key 保护的配置网页，再建立隧道。打开网页可修改问题/权重；保存后立即写入 Drive，点击「保存并执行评估」才会启动 `video_curator.py`。Drive 中已有 `MyDrive/Clef-Flash-questions.yaml` 时优先读取，否则回退到仓库 `scripts/questions.yaml`。模型、扫描目录等独立保存在 `scripts/config.yaml`。每轮结果按日期写入 `MyDrive/Clef-Flash-results/run-日期时间`。固定隧道需在 Cloudflare Tunnel 中将 Secret `CF_WEB_HOSTNAME` 对应的 Public Hostname 路由到 `http://localhost:9178`。扫描目录可改 `scripts/config.yaml` 的 `scan.directories`；视频只按采样帧处理，不检查音轨。完整说明与依赖见 `scripts/README.md`、`scripts/requirements.txt`。
 
 Notebook 会从仓库下载配置和 Python 源码；在 Colab 中上传 notebook 后，需能访问此 GitHub 仓库的 `main` 分支。
 
