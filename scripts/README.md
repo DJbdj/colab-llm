@@ -5,9 +5,9 @@ Cloudflare Clef-Flash model. It keeps the original `run`, `list`, `validate`,
 and `recompute` commands, weighted scoring, resumable JSONL results, and CSV
 output. It does not call Gemini or upload videos to a remote inference API.
 
-The Colab notebook loads Clef-Flash once, establishes the inference tunnel,
-then invokes this source directly in-process with the already-loaded model.
-Running `video_curator.py run` directly also loads the model locally in BF16.
+The Colab notebook loads Clef-Flash once, establishes the tunnel, then invokes
+this source in-process with the already-loaded model. Running `video_curator.py
+run` directly also loads the model locally in BF16.
 
 ## Colab defaults
 
@@ -15,8 +15,8 @@ Running `video_curator.py run` directly also loads the model locally in BF16.
 - Results: `/content/drive/MyDrive/Clef-Flash-results`
 - Video extensions: MP4, M4V, MOV, AVI, FLV, WebM, WMV, 3GP, MPG, MPEG
 - Up to 8 uniformly sampled frames per video
-- Original frame rate and duration are passed with frame count and indices
-  relative to the sampled frame array, so the processor indexes it safely
+- Original frame rate and total frame count are passed with sample-relative
+  frame indices, so the processor indexes the sampled frame array safely
 - Model: `Cloudflare/clef-flash`, BF16, 16K input limit
 
 `config.yaml` contains runtime/model/scanning/scoring settings;
@@ -55,11 +55,13 @@ Each `run` creates a uniquely named result directory. `recompute` recalculates
 scores from cached answers in the latest run directory (or the directory passed
 with `--results-dir`) without running the model.
 
-In the Colab notebook, questions are read directly from
-`MyDrive/Clef-Flash-questions.yaml` when present, otherwise from the repository
-default. Edit the Drive file to change questions and weights. The evaluation
-cell runs `video_curator.py` synchronously, so progress and errors are visible
-in the notebook without a separate configuration website or status polling.
+In the Colab notebook, the configuration website listens on port 9178. For a
+fixed Cloudflare Tunnel, configure `CF_WEB_HOSTNAME` as a Public Hostname
+routed to `http://localhost:9178`; the website and API use the notebook's
+`LLM_API_KEY`. Saving in the website immediately writes the questions/weights
+to Drive. The notebook's first evaluation cell waits for the website's run
+button; the next cell runs `video_curator.py` synchronously in the Colab
+notebook, so progress and errors are visible there.
 
 The default model weights require about 20 GB in BF16; longer inputs and
 video processing need additional GPU memory.
