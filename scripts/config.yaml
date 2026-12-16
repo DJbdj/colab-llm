@@ -1,24 +1,25 @@
+# Clef-Flash video curator configuration.
+# Results are written to Google Drive by default; change directories if needed.
+
 model:
   id: Cloudflare/clef-flash
+  device: cuda
   max_length: 16384
   max_state_tokens: 2048
+  max_frames: 8
 
 scan:
-  root: /content/drive/MyDrive/Mydiver/HDD备份
-  extensions:
-    - mp4
-    - m4v
-    - mov
-    - avi
-    - flv
-    - webm
-    - wmv
-    - 3gp
-    - 3gpp
-    - mpg
-    - mpeg
-  max_frames: 8
-  results_dir: /content/drive/MyDrive/Mydiver/Clef-Flash-results
+  directories:
+    - "/content/drive/MyDrive/Mydiver/HDD备份"
+  extensions: [mp4, m4v, mov, avi, flv, webm, wmv, 3gp, 3gpp, mpg, mpeg]
+  concurrency: 1
+  trust_filename: false
+  use_metadata: true
+  results_dir: "/content/drive/MyDrive/Mydiver/Clef-Flash-results"
+
+duration_buckets:
+  short: 600
+  long: 3600
 
 scoring:
   pass_threshold: 75
@@ -29,7 +30,7 @@ questions:
   - key: has_watermark
     type: noul
     weight: -12
-    instructions: >-
+    instructions: >
       Does a persistent, clearly visible watermark, channel logo, or station
       identification code appear for most of the video?
     criteria:
@@ -39,7 +40,7 @@ questions:
   - key: has_hardsub
     type: noul
     weight: -6
-    instructions: Are there burned-in (hardcoded) subtitles displayed for most of the video?
+    instructions: "Are there burned-in (hardcoded) subtitles displayed for most of the video?"
     criteria:
       true_description: Subtitles are burned into the picture for most of the runtime.
       false_description: No burned-in subtitles, or only occasional brief ones.
@@ -47,7 +48,7 @@ questions:
   - key: is_uncut
     type: noul
     weight: 10
-    instructions: Is this a full, uncut version of the content rather than a teaser, preview, or clip?
+    instructions: "Is this a full, uncut version of the content rather than a teaser, preview, or clip?"
     criteria:
       true_description: A complete, continuous piece of content.
       false_description: A preview, teaser, compilation, or clearly edited short version.
@@ -55,7 +56,7 @@ questions:
   - key: favorite_outfit
     type: noul
     weight: 15
-    instructions: >-
+    instructions: >
       Is the main subject wearing clothing the user likes — specifically
       lace, stockings, lingerie, or a distinctive costume?
     criteria:
@@ -65,11 +66,11 @@ questions:
   - key: quality
     type: score
     weight: 15
-    instructions: >-
+    instructions: >
       Rate the visual production quality of the video, considering resolution
       and sharpness, lighting, and camera stability.
     criteria:
-      - Poor: blurry, dark, or shaky throughout.
-      - Fair: mostly watchable but with noticeable flaws such as compression artifacts, occasional blur, or poor lighting.
-      - Good: clear and stable with solid lighting.
-      - Excellent: professional-grade visual quality with crisp, stable images and balanced lighting.
+      - "Poor: blurry, dark, or shaky throughout."
+      - "Fair: mostly watchable but with noticeable flaws such as compression artifacts, occasional blur, or poor lighting."
+      - "Good: clear and stable with solid lighting."
+      - "Excellent: professional-grade visual quality with crisp, stable images and balanced lighting."

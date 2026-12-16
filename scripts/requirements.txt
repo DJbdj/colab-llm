@@ -1,0 +1,8 @@
+transformers==5.10.2
+huggingface_hub[hf_xet]
+safetensors
+Pillow
+opencv-python-headless
+PyYAML>=6.0
+fastapi
+uvicorn
