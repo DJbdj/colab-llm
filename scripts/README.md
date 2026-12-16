@@ -84,3 +84,45 @@ curator module was loaded. Error-status videos are retried on the next run.
 
 The default model weights require about 20 GB in BF16; longer inputs and
 video processing need additional GPU memory.
+
+## Ollama Clef 27B video evaluator
+
+`clef_27b/clef_27b_curator.py` is the high-fidelity, time-window evaluator used
+by `notebooks/14_serve_clef_27b.ipynb`. Its runtime settings live in
+`scripts/clef_27b/config.yaml`; question definitions and weights remain shared
+with Clef-Flash 9B in `scripts/questions.yaml` (or the existing
+`MyDrive/Clef-Flash-questions.yaml` override).
+
+On Colab, the notebook installs Ollama, pulls `clef:27b`, and starts a
+Bearer-protected OpenAI-compatible `/v1/chat/completions` proxy. Evaluation
+itself calls local Ollama. The runtime defaults are a single concurrent
+request/model, Flash Attention, 30-minute keep-alive, F16 KV cache, and 16K
+context; `model.num_ctx` can be set to 8192. Ollama may offload layers into
+system RAM when the GPU cannot hold the full model/context.
+
+Each video is copied from Drive to `/tmp/clef_work/` before `ffprobe` or frame
+decoding. Windows cover the full duration in order, and each window's selected
+frames and probability distributions are persisted atomically under
+`<results>/run-*/windows/`. Re-running with unchanged config and questions
+resumes missing windows in the matching run; changing either starts a separate
+run. Completed videos are aggregated into `results.jsonl` and `results.csv`.
+
+Defaults are 30-second windows, no overlap, four frames per window, 1024px
+maximum side, 32px alignment, and JPEG quality 92. Configure these under the
+`video` section of `scripts/clef_27b/config.yaml`. `image_format: png` enables
+lossless encoding. The notebook copies each source video locally, processes
+windows sequentially, then removes the temporary video.
+
+The categorical probabilities are estimates generated in the model's JSON
+response; they are not Clef-Flash 9B's native schema logits. If decisions
+require calibrated probabilities, calibrate against labeled examples and keep
+low-confidence records for manual review.
+
+For a local Ollama service, install `scripts/clef_27b/requirements.txt`, start
+`ollama serve`, and run from the repository root:
+
+```bash
+python scripts/clef_27b/clef_27b_curator.py \
+  --config scripts/clef_27b/config.yaml \
+  --questions scripts/questions.yaml run
+```
