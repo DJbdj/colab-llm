@@ -61,20 +61,26 @@ with `--results-dir`) without running the model.
 In the Colab notebook, the configuration website listens on port 9178. For a
 fixed Cloudflare Tunnel, configure `CF_WEB_HOSTNAME` as a Public Hostname
 routed to `http://localhost:9178`; the website and API use the notebook's
-`LLM_API_KEY`. Saving in the website immediately writes the questions/weights
+`LLM_API_KEY`. The page provides both a visual editor for question types,
+weights, instructions, and criteria and a synchronized raw-YAML editor. Either
+view can be edited directly; saving validates the settings and writes the YAML
 to Drive. The notebook's first evaluation cell waits for the website's run
 button; `web_response_poller.py` waits for and claims that request, then
 `curator_runner.py` snapshots its exact questions/weights and invokes
 `video_curator.py` in-process with the already-loaded model. The notebook runs
 these modules in separate cells, so progress and errors remain visible there.
+Lines such as `INFO: ... "GET /api/status"` come from Uvicorn's access logger
+while the page polls run status, not from `video_curator.py`; the notebook
+keeps Uvicorn's normal service and access logs enabled.
 
-If Colab reports an `IndexError` such as index 15 with an 8-frame array, the
-video processor is attempting to resample the already-sampled frames using
-original-video metadata. The curator now passes source frame positions and
-explicitly disables processor-side frame sampling. Restart the Colab runtime
-and run the notebook cells from the beginning to load the updated source; the
-notebook reports source SHA-256 values and detects if the source file changed
-after the curator module was loaded.
+If Colab reports an `IndexError` such as index 15 with an 8-frame array, an
+older curator version is passing original-video frame positions to a processor
+that then tries to index the already-sampled frame array with those positions.
+The current curator keeps the source positions for timestamps and explicitly
+disables processor-side resampling. Restart the Colab runtime and run the
+notebook cells from the beginning to load the updated source; the notebook
+reports source SHA-256 values and detects if the source file changed after the
+curator module was loaded. Error-status videos are retried on the next run.
 
 The default model weights require about 20 GB in BF16; longer inputs and
 video processing need additional GPU memory.

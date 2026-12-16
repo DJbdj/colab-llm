@@ -57,10 +57,10 @@ class DecisionWebRunLifecycleTests(unittest.TestCase):
         self.listener.close()
         self.temp_dir.cleanup()
 
-    def request(self, path, method="GET", body=None):
+    def request(self, path, method="GET", body=None, content_type="application/yaml"):
         headers = {"Authorization": f"Bearer {API_KEY}"}
         if body is not None:
-            headers["Content-Type"] = "application/yaml"
+            headers["Content-Type"] = content_type
         req = urllib.request.Request(
             self.base_url + path,
             data=body,
@@ -96,6 +96,33 @@ class DecisionWebRunLifecycleTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(response["finished"])
         self.assertEqual(self.request("/api/status")[1]["state"], "done")
+
+    def test_visual_editor_can_parse_and_format_question_yaml(self):
+        status, parsed = self.request("/api/questions/parse", "POST", QUESTIONS.encode())
+        self.assertEqual(status, 200)
+        self.assertEqual(parsed["document"]["questions"][0]["key"], "sample")
+
+        status, formatted = self.request(
+            "/api/questions/format",
+            "POST",
+            json.dumps(parsed["document"], ensure_ascii=False).encode(),
+            "application/json",
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("key: sample", formatted["yaml"])
+        self.assertEqual(
+            self.request("/api/questions/parse", "POST", formatted["yaml"].encode())[1]["document"],
+            parsed["document"],
+        )
+
+    def test_visual_editor_rejects_invalid_yaml(self):
+        status, response = self.request(
+            "/api/questions/parse",
+            "POST",
+            b"questions: []",
+        )
+        self.assertEqual(status, 422)
+        self.assertIn("非空 questions", response["detail"])
 
 
 if __name__ == "__main__":
