@@ -324,7 +324,7 @@ def build_text_block(cfg: Config, path: Path, meta: Optional[Dict[str, Any]]) ->
 # 本地 Clef-Flash 视频输入
 # ---------------------------------------------------------------------------
 def load_video_frames(cfg: Config, path: Path):
-    """Return uniformly sampled RGB frames and their original video timestamps."""
+    """Return uniformly sampled RGB frames and metadata indexed to that sample."""
     try:
         import cv2
         import numpy as np
@@ -347,20 +347,20 @@ def load_video_frames(cfg: Config, path: Path):
             np.linspace(0, frame_count - 1, num=min(max_frames, frame_count), dtype=int)
         )
         frames = []
-        sampled_indexes = []
         for index in indexes:
             capture.set(cv2.CAP_PROP_POS_FRAMES, int(index))
             ok, frame = capture.read()
             if ok and frame is not None:
                 frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-                sampled_indexes.append(int(index))
         if not frames:
             raise ValueError(f"无法解码视频帧: {path}")
         metadata = {
             "total_num_frames": frame_count,
             "fps": fps,
             "duration": frame_count / fps,
-            "frames_indices": sampled_indexes,
+            # The processor indexes the supplied (sampled) frame array, not
+            # the original full-length video.
+            "frames_indices": list(range(len(frames))),
             "video_backend": "opencv",
         }
         return frames, metadata
