@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 import hmac
+import json
 import threading
 from pathlib import Path
-from typing import Callable
 
 import yaml
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -48,8 +48,8 @@ PAGE = """<!doctype html>
     async function save(){try{await api('/api/questions','PUT',editor.value);status.textContent='已保存到 Google Drive。';}catch(e){status.textContent='保存失败：'+e.message;throw e;}}
     document.querySelector('#load').onclick=load;
     document.querySelector('#save').onclick=()=>save().catch(()=>{});
-    document.querySelector('#run').onclick=async()=>{try{await save();await api('/api/run','POST',editor.value);status.textContent='评估已启动。';}catch(e){status.textContent='启动失败：'+e.message;}};
-    async function refresh(){try{const s=await api('/api/status');if(s.state==='running')status.textContent='评估进行中…\\n结果目录：'+s.results_dir;else if(s.state==='error')status.textContent='评估失败：'+s.error;else if(s.state==='done')status.textContent='评估完成。\\n结果目录：'+s.results_dir;}catch(e){}}
+    document.querySelector('#run').onclick=async()=>{try{await save();await api('/api/run','POST',editor.value);status.textContent='评估请求已提交，等待 Colab 执行。';}catch(e){status.textContent='启动失败：'+e.message;}};
+    async function refresh(){try{const s=await api('/api/status');if(s.state==='requested')status.textContent='评估请求已提交，等待 Colab 执行…';else if(s.state==='running')status.textContent='评估进行中…';else if(s.state==='error')status.textContent='评估失败：'+s.error;else if(s.state==='done')status.textContent='评估完成。\\n结果目录：'+s.results_dir;}catch(e){}}
     setInterval(refresh,3000);load();
   </script>
 </body>
@@ -86,10 +86,14 @@ def create_app(
     questions_path: Path,
     persistent_questions_path: Path,
     api_key: str,
-    run_callback: Callable[[str], Path],
 ) -> FastAPI:
     app = FastAPI(title="Video curator decision settings")
-    state = {"state": "idle", "results_dir": None, "error": None}
+    state = {
+        "state": "idle",
+        "results_dir": None,
+        "error": None,
+        "question_settings": None,
+    }
     state_lock = threading.Lock()
     settings_lock = threading.Lock()
     active_questions_path = questions_path
@@ -160,21 +164,14 @@ def create_app(
                     detail="配置已变化，请先保存到 Drive 后再执行",
                 )
         with state_lock:
-            if state["state"] == "running":
-                raise HTTPException(status_code=409, detail="评估正在运行")
-            state.update(state="running", results_dir=None, error=None)
-
-        def execute():
-            try:
-                results_dir = run_callback(question_settings)
-            except Exception as error:
-                with state_lock:
-                    state.update(state="error", error=f"{type(error).__name__}: {error}")
-                return
-            with state_lock:
-                state.update(state="done", results_dir=str(results_dir), error=None)
-
-        threading.Thread(target=execute, name="video-curator-run", daemon=True).start()
+            if state["state"] in {"requested", "running"}:
+                raise HTTPException(status_code=409, detail="评估请求已提交或正在运行")
+            state.update(
+                state="requested",
+                results_dir=None,
+                error=None,
+                question_settings=question_settings,
+            )
         return {"started": True}
 
     @app.get("/api/status")
@@ -182,5 +179,39 @@ def create_app(
         authorize(authorization)
         with state_lock:
             return dict(state)
+
+    @app.post("/api/run/start")
+    async def begin_run(authorization: str = Header(default="")):
+        authorize(authorization)
+        with state_lock:
+            if state["state"] != "requested":
+                raise HTTPException(status_code=409, detail="没有待执行的评估请求")
+            state.update(state="running", results_dir=None, error=None)
+        return {"started": True}
+
+    @app.post("/api/run/finish")
+    async def finish_run(request: Request, authorization: str = Header(default="")):
+        authorize(authorization)
+        try:
+            result = await request.json()
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise HTTPException(status_code=400, detail="Invalid JSON body") from error
+        if not isinstance(result, dict) or result.get("state") not in {"done", "error"}:
+            raise HTTPException(status_code=422, detail="state must be done or error")
+        if result["state"] == "done":
+            results_dir = result.get("results_dir")
+            if not isinstance(results_dir, str) or not results_dir:
+                raise HTTPException(status_code=422, detail="results_dir is required")
+            update = {"state": "done", "results_dir": results_dir, "error": None}
+        else:
+            error = result.get("error")
+            if not isinstance(error, str) or not error:
+                raise HTTPException(status_code=422, detail="error is required")
+            update = {"state": "error", "results_dir": None, "error": error}
+        with state_lock:
+            if state["state"] != "running":
+                raise HTTPException(status_code=409, detail="当前没有正在运行的评估")
+            state.update(**update, question_settings=None)
+        return {"finished": True}
 
     return app

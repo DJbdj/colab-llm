@@ -347,10 +347,12 @@ def load_video_frames(cfg: Config, path: Path):
             np.linspace(0, frame_count - 1, num=min(max_frames, frame_count), dtype=int)
         )
         frames = []
+        frame_indices = []
         for index in indexes:
             capture.set(cv2.CAP_PROP_POS_FRAMES, int(index))
             ok, frame = capture.read()
             if ok and frame is not None:
+                frame_indices.append(len(frames))
                 frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
         if not frames:
             raise ValueError(f"无法解码视频帧: {path}")
@@ -360,7 +362,7 @@ def load_video_frames(cfg: Config, path: Path):
             "duration": frame_count / fps,
             # The processor indexes the supplied (sampled) frame array, not
             # the original full-length video.
-            "frames_indices": list(range(len(frames))),
+            "frames_indices": frame_indices,
             "video_backend": "opencv",
         }
         return frames, metadata
