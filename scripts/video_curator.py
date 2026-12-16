@@ -370,6 +370,24 @@ def load_video_frames(cfg: Config, path: Path):
         capture.release()
 
 
+def validate_sampled_frame_indices(frame_indices: Any, frame_count: int) -> None:
+    """Reject metadata that points outside the supplied sampled-frame array."""
+    if not isinstance(frame_indices, list):
+        raise ValueError("Clef-Flash video metadata must contain a list of sampled frame indices")
+    invalid = [
+        index
+        for index in frame_indices
+        if not isinstance(index, int) or index < 0 or index >= frame_count
+    ]
+    if invalid:
+        raise ValueError(
+            "Clef-Flash frame metadata is inconsistent: frames_indices "
+            f"{invalid[:8]} are outside the {frame_count} supplied sampled frames. "
+            "Indices must be relative to the sampled frame list, not the original video. "
+            "Refresh and reload video_curator.py before retrying."
+        )
+
+
 def build_questions(cfg: Config) -> Dict[str, Dict[str, Any]]:
     qs: Dict[str, Dict[str, Any]] = {}
     for q in cfg.questions:
@@ -393,6 +411,7 @@ def local_answers(
     from joint_schema_model import collate_records, encode_record
 
     frames, video_metadata = load_video_frames(cfg, path)
+    validate_sampled_frame_indices(video_metadata.get("frames_indices"), len(frames))
     record = {
         "id": file_key(path),
         "state": text or "Evaluate the video content using the supplied questions.",

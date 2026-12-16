@@ -4,7 +4,7 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
-from scripts.video_curator import load_video_frames
+from scripts.video_curator import load_video_frames, validate_sampled_frame_indices
 
 
 class FakeCapture:
@@ -64,6 +64,13 @@ class VideoFrameMetadataTests(unittest.TestCase):
         self.assertEqual(metadata["total_num_frames"], 100)
         self.assertEqual(metadata["frames_indices"], list(range(len(frames))))
         self.assertTrue(all(index < len(frames) for index in metadata["frames_indices"]))
+
+    def test_sampled_frame_indices_reject_original_video_positions(self):
+        with self.assertRaisesRegex(ValueError, "outside the 8 supplied sampled frames"):
+            validate_sampled_frame_indices([0, 15, 30], 8)
+
+    def test_sampled_frame_indices_accept_sample_relative_positions(self):
+        validate_sampled_frame_indices(list(range(8)), 8)
 
 
 if __name__ == "__main__":
