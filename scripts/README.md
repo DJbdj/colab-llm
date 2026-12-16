@@ -60,8 +60,10 @@ fixed Cloudflare Tunnel, configure `CF_WEB_HOSTNAME` as a Public Hostname
 routed to `http://localhost:9178`; the website and API use the notebook's
 `LLM_API_KEY`. Saving in the website immediately writes the questions/weights
 to Drive. The notebook's first evaluation cell waits for the website's run
-button; the next cell runs `video_curator.py` synchronously in the Colab
-notebook, so progress and errors are visible there.
+button; `web_response_poller.py` waits for and claims that request, then
+`curator_runner.py` snapshots its exact questions/weights and invokes
+`video_curator.py` in-process with the already-loaded model. The notebook runs
+these modules in separate cells, so progress and errors remain visible there.
 
 The default model weights require about 20 GB in BF16; longer inputs and
 video processing need additional GPU memory.
