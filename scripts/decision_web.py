@@ -48,7 +48,7 @@ PAGE = """<!doctype html>
     async function save(){try{await api('/api/questions','PUT',editor.value);status.textContent='已保存到 Google Drive。';}catch(e){status.textContent='保存失败：'+e.message;throw e;}}
     document.querySelector('#load').onclick=load;
     document.querySelector('#save').onclick=()=>save().catch(()=>{});
-    document.querySelector('#run').onclick=async()=>{try{await save();await api('/api/run','POST');status.textContent='评估已启动。';}catch(e){status.textContent='启动失败：'+e.message;}};
+    document.querySelector('#run').onclick=async()=>{try{await save();await api('/api/run','POST',editor.value);status.textContent='评估已启动。';}catch(e){status.textContent='启动失败：'+e.message;}};
     async function refresh(){try{const s=await api('/api/status');if(s.state==='running')status.textContent='评估进行中…\\n结果目录：'+s.results_dir;else if(s.state==='error')status.textContent='评估失败：'+s.error;else if(s.state==='done')status.textContent='评估完成。\\n结果目录：'+s.results_dir;}catch(e){}}
     setInterval(refresh,3000);load();
   </script>
@@ -86,7 +86,7 @@ def create_app(
     questions_path: Path,
     persistent_questions_path: Path,
     api_key: str,
-    run_callback: Callable[[Path], Path],
+    run_callback: Callable[[str], Path],
 ) -> FastAPI:
     app = FastAPI(title="Video curator decision settings")
     state = {"state": "idle", "results_dir": None, "error": None}
@@ -136,23 +136,37 @@ def create_app(
         return {"saved": True}
 
     @app.post("/api/run")
-    async def start_run(authorization: str = Header(default="")):
+    async def start_run(request: Request, authorization: str = Header(default="")):
         authorize(authorization)
+        body = await request.body()
+        if len(body) > 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Question settings exceed 1 MiB")
+        try:
+            question_settings = body.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise HTTPException(status_code=400, detail="Question settings must be UTF-8") from error
+        validate_questions(question_settings)
+
+        with settings_lock:
+            if not persistent_questions_path.is_file():
+                raise HTTPException(
+                    status_code=409,
+                    detail="请先将问题/权重配置保存到 Drive 后再执行",
+                )
+            saved_settings = persistent_questions_path.read_text(encoding="utf-8")
+            if saved_settings != question_settings:
+                raise HTTPException(
+                    status_code=409,
+                    detail="配置已变化，请先保存到 Drive 后再执行",
+                )
         with state_lock:
             if state["state"] == "running":
                 raise HTTPException(status_code=409, detail="评估正在运行")
             state.update(state="running", results_dir=None, error=None)
 
-        with settings_lock:
-            selected_questions_path = (
-                persistent_questions_path
-                if persistent_questions_path.is_file()
-                else active_questions_path
-            )
-
         def execute():
             try:
-                results_dir = run_callback(selected_questions_path)
+                results_dir = run_callback(question_settings)
             except Exception as error:
                 with state_lock:
                     state.update(state="error", error=f"{type(error).__name__}: {error}")

@@ -15,8 +15,8 @@ run` directly also loads the model locally in BF16.
 - Results: `/content/drive/MyDrive/Clef-Flash-results`
 - Video extensions: MP4, M4V, MOV, AVI, FLV, WebM, WMV, 3GP, MPG, MPEG
 - Up to 8 uniformly sampled frames per video
-- Original frame rate, total frame count, and sampled frame indices are passed
-  as video metadata so the processor can construct correct frame timestamps
+- Original frame rate and total frame count are passed with sample-relative
+  frame indices, so the processor indexes the sampled frame array safely
 - Model: `Cloudflare/clef-flash`, BF16, 16K input limit
 
 `config.yaml` contains runtime/model/scanning/scoring settings;
