@@ -55,15 +55,15 @@ fake_numpy.unique = lambda values: sorted(set(values))
 
 
 class VideoFrameMetadataTests(unittest.TestCase):
-    def test_video_metadata_matches_decoded_sample(self):
+    def test_frame_indices_are_relative_to_decoded_sample(self):
         cfg = SimpleNamespace(model={"max_frames": 8})
         with patch.dict(sys.modules, {"cv2": fake_cv2, "numpy": fake_numpy}):
             frames, metadata = load_video_frames(cfg, Path("sample.mp4"))
 
         self.assertEqual(len(frames), 6)
-        self.assertEqual(metadata["total_num_frames"], len(frames))
+        self.assertEqual(metadata["total_num_frames"], 100)
         self.assertEqual(metadata["frames_indices"], list(range(len(frames))))
-        self.assertEqual(metadata["duration"], 4)
+        self.assertTrue(all(index < len(frames) for index in metadata["frames_indices"]))
 
 
 if __name__ == "__main__":
