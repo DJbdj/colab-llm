@@ -59,8 +59,9 @@ In the Colab notebook, the configuration website listens on port 9178. For a
 fixed Cloudflare Tunnel, configure `CF_WEB_HOSTNAME` as a Public Hostname
 routed to `http://localhost:9178`; the website and API use the notebook's
 `LLM_API_KEY`. Saving in the website immediately writes the questions/weights
-to Drive, while the notebook waits for the website's run button before starting
-`video_curator.py`.
+to Drive. The notebook's first evaluation cell waits for the website's run
+button; the next cell runs `video_curator.py` synchronously in the Colab
+notebook, so progress and errors are visible there.
 
 The default model weights require about 20 GB in BF16; longer inputs and
 video processing need additional GPU memory.
