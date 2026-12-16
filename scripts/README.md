@@ -15,8 +15,9 @@ run` directly also loads the model locally in BF16.
 - Results: `/content/drive/MyDrive/Clef-Flash-results`
 - Video extensions: MP4, M4V, MOV, AVI, FLV, WebM, WMV, 3GP, MPG, MPEG
 - Up to 8 uniformly sampled frames per video
-- Original frame rate and total frame count are passed with sample-relative
-  frame indices, so the processor indexes the sampled frame array safely
+- Original frame rate, total frame count, and source-video frame positions are
+  passed with frame resampling disabled, preserving timestamps without
+  re-indexing the sampled frame array
 - The Colab notebook prints the downloaded and imported source SHA-256 and
   refuses to evaluate if the source file changed after it was imported
 - Model: `Cloudflare/clef-flash`, BF16, 16K input limit
@@ -67,13 +68,13 @@ button; `web_response_poller.py` waits for and claims that request, then
 `video_curator.py` in-process with the already-loaded model. The notebook runs
 these modules in separate cells, so progress and errors remain visible there.
 
-If Colab reports a frame index outside the sampled frame array (for example,
-index 15 with 8 sampled frames), it is running stale curator code: current code
-uses sample-relative indices. Restart the Colab runtime and run the notebook
-cells from the beginning so both the downloaded script and imported module are
-fresh. The notebook reports their SHA-256 values and detects a download/import
-mismatch before evaluation; the curator also rejects invalid indices with an
-actionable error instead of exposing a low-level indexing exception.
+If Colab reports an `IndexError` such as index 15 with an 8-frame array, the
+video processor is attempting to resample the already-sampled frames using
+original-video metadata. The curator now passes source frame positions and
+explicitly disables processor-side frame sampling. Restart the Colab runtime
+and run the notebook cells from the beginning to load the updated source; the
+notebook reports source SHA-256 values and detects if the source file changed
+after the curator module was loaded.
 
 The default model weights require about 20 GB in BF16; longer inputs and
 video processing need additional GPU memory.

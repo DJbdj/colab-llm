@@ -324,7 +324,7 @@ def build_text_block(cfg: Config, path: Path, meta: Optional[Dict[str, Any]]) ->
 # 本地 Clef-Flash 视频输入
 # ---------------------------------------------------------------------------
 def load_video_frames(cfg: Config, path: Path):
-    """Return uniformly sampled RGB frames and metadata indexed to that sample."""
+    """Return uniformly sampled RGB frames and their original video positions."""
     try:
         import cv2
         import numpy as np
@@ -352,7 +352,7 @@ def load_video_frames(cfg: Config, path: Path):
             capture.set(cv2.CAP_PROP_POS_FRAMES, int(index))
             ok, frame = capture.read()
             if ok and frame is not None:
-                frame_indices.append(len(frames))
+                frame_indices.append(int(index))
                 frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
         if not frames:
             raise ValueError(f"无法解码视频帧: {path}")
@@ -360,8 +360,8 @@ def load_video_frames(cfg: Config, path: Path):
             "total_num_frames": frame_count,
             "fps": fps,
             "duration": frame_count / fps,
-            # The processor indexes the supplied (sampled) frame array, not
-            # the original full-length video.
+            # Keep source positions for timestamps; do_sample_frames=False
+            # prevents the processor from using them to resample this array.
             "frames_indices": frame_indices,
             "video_backend": "opencv",
         }
@@ -370,21 +370,30 @@ def load_video_frames(cfg: Config, path: Path):
         capture.release()
 
 
-def validate_sampled_frame_indices(frame_indices: Any, frame_count: int) -> None:
-    """Reject metadata that points outside the supplied sampled-frame array."""
+def validate_video_metadata(metadata: Any, sampled_frame_count: int) -> None:
+    """Validate original-video frame positions against video metadata."""
+    if not isinstance(metadata, dict):
+        raise ValueError("Clef-Flash video metadata must be a mapping")
+    frame_indices = metadata.get("frames_indices")
+    total_num_frames = metadata.get("total_num_frames")
     if not isinstance(frame_indices, list):
         raise ValueError("Clef-Flash video metadata must contain a list of sampled frame indices")
+    if not isinstance(total_num_frames, int) or total_num_frames <= 0:
+        raise ValueError("Clef-Flash video metadata must contain a positive total_num_frames")
+    if len(frame_indices) != sampled_frame_count:
+        raise ValueError(
+            "Clef-Flash video metadata has "
+            f"{len(frame_indices)} frame indices for {sampled_frame_count} sampled frames"
+        )
     invalid = [
         index
         for index in frame_indices
-        if not isinstance(index, int) or index < 0 or index >= frame_count
+        if not isinstance(index, int) or index < 0 or index >= total_num_frames
     ]
     if invalid:
         raise ValueError(
-            "Clef-Flash frame metadata is inconsistent: frames_indices "
-            f"{invalid[:8]} are outside the {frame_count} supplied sampled frames. "
-            "Indices must be relative to the sampled frame list, not the original video. "
-            "Refresh and reload video_curator.py before retrying."
+            "Clef-Flash video metadata contains frame indices outside the original "
+            f"{total_num_frames}-frame video: {invalid[:8]}"
         )
 
 
@@ -411,12 +420,15 @@ def local_answers(
     from joint_schema_model import collate_records, encode_record
 
     frames, video_metadata = load_video_frames(cfg, path)
-    validate_sampled_frame_indices(video_metadata.get("frames_indices"), len(frames))
+    validate_video_metadata(video_metadata, len(frames))
     record = {
         "id": file_key(path),
         "state": text or "Evaluate the video content using the supplied questions.",
         "videos": [frames],
-        "media_kwargs": {"video_metadata": [video_metadata]},
+        "media_kwargs": {
+            "video_metadata": [video_metadata],
+            "do_sample_frames": False,
+        },
         "questions": questions,
     }
     encoded = encode_record(
