@@ -357,11 +357,9 @@ def load_video_frames(cfg: Config, path: Path):
         if not frames:
             raise ValueError(f"无法解码视频帧: {path}")
         metadata = {
-            "total_num_frames": frame_count,
+            "total_num_frames": len(frames),
             "fps": fps,
             "duration": frame_count / fps,
-            # The processor indexes the supplied (sampled) frame array, not
-            # the original full-length video.
             "frames_indices": frame_indices,
             "video_backend": "opencv",
         }
