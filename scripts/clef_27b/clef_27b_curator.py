@@ -286,6 +286,7 @@ def _clef_systemone(
     prompt: str,
     images: list[str],
     clef_url: str,
+    api_key: str | None = None,
 ) -> dict[str, Any]:
     questions = {}
     for question in cfg.questions:
@@ -302,10 +303,13 @@ def _clef_systemone(
         "state": prompt,
         "questions": questions,
     }
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     request = urllib.request.Request(
         clef_url.rstrip("/") + "/v1/systemone",
         data=json.dumps(request_data).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers=headers,
         method="POST",
     )
     try:
@@ -503,6 +507,7 @@ def _evaluate_video(
     video_path: Path,
     windows_dir: Path,
     clef_url: str,
+    api_key: str | None = None,
 ) -> dict[str, Any]:
     video_key = base.file_key(video_path)
     video_cfg = cfg.raw["video"]
@@ -534,6 +539,7 @@ def _evaluate_video(
                 prompt,
                 [frame["image"] for frame in frames],
                 clef_url,
+                api_key,
             )
             result = {
                 "video_key": video_key,
@@ -556,6 +562,7 @@ def run_evaluation(
     config_path: Path,
     questions_path: Path,
     clef_url: str = "http://127.0.0.1:8000",
+    api_key: str | None = None,
 ) -> Path:
     cfg = load_config(config_path, questions_path)
     results_base = Path(cfg.scan.get("results_dir", SCRIPT_DIR / "results"))
@@ -578,7 +585,7 @@ def run_evaluation(
     for video_index, video_path in enumerate(todo, start=1):
         print(f"[{video_index}/{len(todo)}] {video_path}")
         try:
-            record = _evaluate_video(cfg, video_path, windows_dir, clef_url)
+            record = _evaluate_video(cfg, video_path, windows_dir, clef_url, api_key)
         except Exception as error:
             record = {
                 "key": base.file_key(video_path),

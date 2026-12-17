@@ -1,5 +1,7 @@
+import json
 import tempfile
 import unittest
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -11,6 +13,22 @@ from scripts.clef_27b import clef_27b_curator as curator
 
 
 class Clef27BWindowTests(unittest.TestCase):
+    def test_systemone_request_includes_bearer_key_when_configured(self):
+        cfg = SimpleNamespace(
+            questions=[base.Question(key="visible", type="noul", weight=1, instructions="")],
+            model={"request_timeout_seconds": 10},
+        )
+        response = BytesIO(
+            json.dumps(
+                {"answers": {"visible": {"probabilities": {"true": 0.9, "false": 0.1}}}}
+            ).encode()
+        )
+        with patch.object(curator.urllib.request, "urlopen", return_value=response) as urlopen:
+            curator._clef_systemone(cfg, "prompt", [], "http://localhost:8000", "test-secret")
+
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-secret")
+
     def test_windows_cover_tail_and_configured_overlap(self):
         self.assertEqual(
             curator.window_ranges(65, window_sec=30, overlap_sec=5),
