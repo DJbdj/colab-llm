@@ -13,7 +13,7 @@
 | **质量最好**（G4 / H100 都行） | `09_serve_qwen4_dflash2.ipynb` | `qwen4-35b` |
 | 聊天 + **生图** | `07_serve_qwen4_h3image.ipynb` | `qwen4-35b`（生图见第 5 节） |
 | 多人同时用 | `03_serve_flash_next.ipynb` | `qwen3.8-flash-next` |
-| **高精度视频评估**（L4 24GB） | `14_serve_clef_27b.ipynb` | `clef:27b`（OpenAI 兼容 API） |
+| **高精度视频评估** | `14_serve_clef_27b.ipynb` | `Cloudflare/clef`（SystemOne API） |
 | **视频结构化检测** | `13_serve_clef_flash.ipynb` | `clef-flash`（`/v1/systemone`） |
 | 其他组合 | 见第 6 节「全部 notebook」 | |
 
@@ -121,7 +121,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/crhywun/colab-llm/main/scrip
 
 | Notebook | 内容 | 模型名 | 上下文 | 实测 |
 | --- | --- | --- | --- | --- |
-| `14_serve_clef_27b` | Ollama `clef:27b`，L4 24GB + High RAM 高精度视频窗口评估；带 Bearer key 保护的 OpenAI 兼容 API 和问题配置网页 | `clef:27b` | 16K（可配置 8K） | 未实测 |
+| `14_serve_clef_27b` | Hugging Face `Cloudflare/clef` 27B 视频窗口评估；带 Bearer key 保护的 SystemOne API 和问题配置网页 | `Cloudflare/clef` | 16K（可配置 8K） | 未实测 |
 | `13_serve_clef_flash` | [Cloudflare Clef-Flash](https://huggingface.co/Cloudflare/clef-flash) 9B BF16，支持文本/图像/视频的结构化决策；隧道建立后递归评估 Drive 视频并保存 JSONL/CSV | `clef-flash`（SystemOne API） | 16K（可按显存调整） | 官方模型卡在 H200 上测试 |
 | `12_serve_deepseek_v4_flash` | [DeepSeek V4.1 Flash 1214 无审查版](https://huggingface.co/AtomicChat/DeepSeek-V4.1-Flash-1214-Uncensored-GSQ-RCO-GGUF) GSQ-RCO GGUF，自动选择可用量化并支持多并发 | `deepseek-v4.1-flash` | 256K | 未实测 |
 | `08_serve_qwen4` | [千问4 35B 无审查版](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF) Q8，能看图 | `qwen4-35b` | 1M | ✅ 175–235 tok/s；5 万 token 对话首字约 0.6 秒 |
@@ -147,11 +147,11 @@ Notebook 会从仓库下载配置和 Python 源码；在 Colab 中上传 noteboo
 
 ### Clef 27B 高精度视频评估（14）
 
-`14_serve_clef_27b.ipynb` 通过 Ollama 拉取 `clef:27b`，面向 NVIDIA L4 24GB + High RAM。默认单并发、单模型、Flash Attention、30 分钟 keep-alive、16K 上下文和 F16 KV cache；上下文可在 `scripts/clef_27b/config.yaml` 改为 8192。Ollama 根据可用显存自动将放不下的层放到系统 RAM，不通过 Q4 KV cache 换显存。
+`14_serve_clef_27b.ipynb` 使用 Hugging Face 的 `Cloudflare/clef` 权重，通过仓库自带的 `joint_schema_model` 加载并提供本地 `POST /v1/systemone` API。它按其他 notebook 的方式下载并缓存权重，不再安装或启动 Ollama。
 
 此 notebook 与 9B 版本共用 `scripts/questions.yaml` 和 Drive 中的 `MyDrive/Clef-Flash-questions.yaml` 问题/权重文件；27B 的模型、扫描目录、窗口和图像参数单独放在 `scripts/clef_27b/config.yaml`。视频按顺序切成完整时间窗（默认 30 秒，可设 60 秒或 0/5 秒重叠），每窗均匀选 4 帧并在候选帧中优先选择较亮、清晰的画面。最长边默认 1024、32px 对齐、JPEG 92；可调至 1280 或使用 PNG。
 
-评估器每次只把一个视频顺序复制到 `/tmp/clef_work/`，从本地副本解码，所有窗口完成后立即清理副本。每个完成窗口以独立原子 JSON 文件落到 Drive 结果目录；Colab 断连后重启并再次提交相同问题/配置，会复用已完成窗口，只补跑未完成部分。窗口类别概率估计跨全片汇总后再计算评分。注意：这些概率是模型在 Ollama JSON 输出中给出的估计值，不是 Clef-Flash 9B `joint_schema_model` 的原始 logits；若需严格概率校准，应使用标注样本进一步校准，并保留低置信度项目供人工复核。Cloudflare API URL 使用 `/v1/chat/completions`，模型名填 `clef:27b`；API key 与问题编辑网页共用 notebook 加载的 `LLM_API_KEY`。
+评估器每次只把一个视频顺序复制到 `/tmp/clef_work/`，从本地副本解码，所有窗口完成后立即清理副本。每个完成窗口以独立原子 JSON 文件落到 Drive 结果目录；Colab 断连后重启并再次提交相同问题/配置，会复用已完成窗口，只补跑未完成部分。窗口类别概率估计跨全片汇总后再计算评分。注意：这些概率不是 Clef-Flash 9B 的原始 logits；若需严格概率校准，应使用标注样本进一步校准，并保留低置信度项目供人工复核。SystemOne API URL 使用 `/v1/systemone`；API key 与问题编辑网页共用 notebook 加载的 `LLM_API_KEY`。
 
 ---
 

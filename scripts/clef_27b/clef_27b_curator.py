@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Windowed, resumable Ollama Clef 27B video evaluation."""
+"""Windowed, resumable Hugging Face Clef 27B video evaluation."""
 
 from __future__ import annotations
 
@@ -281,29 +281,29 @@ def _build_prompt(cfg: base.Config, video_path: Path, metadata: dict[str, Any], 
     )
 
 
-def _ollama_chat(
+def _clef_systemone(
     cfg: base.Config,
     prompt: str,
     images: list[str],
-    ollama_url: str,
+    clef_url: str,
 ) -> dict[str, Any]:
-    model = str(cfg.model.get("id", "clef:27b"))
+    questions = {}
+    for question in cfg.questions:
+        item = {
+            "type": question.type,
+            "instructions": question.instructions,
+            "criteria": question.criteria,
+        }
+        if question.type == "choice" and question.option_values:
+            item["criteria"] = {key: str(key) for key in question.option_values}
+        questions[question.key] = item
     request_data = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": "You are a careful visual evaluation model. Follow the requested JSON output contract exactly."},
-            {"role": "user", "content": prompt, "images": images},
-        ],
-        "format": "json",
-        "stream": False,
-        "keep_alive": cfg.model.get("keep_alive", "30m"),
-        "options": {
-            "temperature": float(cfg.model.get("temperature", 0.0)),
-            "num_ctx": int(cfg.model.get("num_ctx", 16384)),
-        },
+        "model": "clef",
+        "state": prompt,
+        "questions": questions,
     }
     request = urllib.request.Request(
-        ollama_url.rstrip("/") + "/api/chat",
+        clef_url.rstrip("/") + "/v1/systemone",
         data=json.dumps(request_data).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
@@ -315,19 +315,15 @@ def _ollama_chat(
             result = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         detail = error.read(4096).decode("utf-8", errors="replace")
-        raise RuntimeError(f"Ollama returned HTTP {error.code}: {detail}") from error
+        raise RuntimeError(f"Clef returned HTTP {error.code}: {detail}") from error
     except urllib.error.URLError as error:
-        raise RuntimeError(f"Could not reach Ollama at {ollama_url}: {error.reason}") from error
+        raise RuntimeError(f"Could not reach Clef at {clef_url}: {error.reason}") from error
     except json.JSONDecodeError as error:
-        raise RuntimeError("Ollama returned invalid JSON") from error
-    content = (result.get("message") or {}).get("content")
-    if not isinstance(content, str) or not content:
-        raise RuntimeError("Ollama response did not contain message.content")
-    try:
-        parsed = json.loads(content)
-    except json.JSONDecodeError as error:
-        raise ValueError(f"Model returned invalid JSON content: {content[:500]}") from error
-    return _normalize_answers(parsed, cfg)
+        raise RuntimeError("Clef returned invalid JSON") from error
+    answers = result.get("answers")
+    if not isinstance(answers, dict):
+        raise RuntimeError("Clef response did not contain answers")
+    return _normalize_answers({"answers": answers}, cfg)
 
 
 def _append_jsonl(path: Path, record: dict[str, Any]) -> None:
@@ -506,7 +502,7 @@ def _evaluate_video(
     cfg: base.Config,
     video_path: Path,
     windows_dir: Path,
-    ollama_url: str,
+    clef_url: str,
 ) -> dict[str, Any]:
     video_key = base.file_key(video_path)
     video_cfg = cfg.raw["video"]
@@ -533,11 +529,11 @@ def _evaluate_video(
                 continue
             frames = _sample_window_frames(staged_path, *time_window, video_cfg)
             prompt = _build_prompt(cfg, video_path, metadata, time_window, frames)
-            answers = _ollama_chat(
+            answers = _clef_systemone(
                 cfg,
                 prompt,
                 [frame["image"] for frame in frames],
-                ollama_url,
+                clef_url,
             )
             result = {
                 "video_key": video_key,
@@ -559,7 +555,7 @@ def _evaluate_video(
 def run_evaluation(
     config_path: Path,
     questions_path: Path,
-    ollama_url: str = "http://127.0.0.1:11434",
+    clef_url: str = "http://127.0.0.1:8000",
 ) -> Path:
     cfg = load_config(config_path, questions_path)
     results_base = Path(cfg.scan.get("results_dir", SCRIPT_DIR / "results"))
@@ -582,7 +578,7 @@ def run_evaluation(
     for video_index, video_path in enumerate(todo, start=1):
         print(f"[{video_index}/{len(todo)}] {video_path}")
         try:
-            record = _evaluate_video(cfg, video_path, windows_dir, ollama_url)
+            record = _evaluate_video(cfg, video_path, windows_dir, clef_url)
         except Exception as error:
             record = {
                 "key": base.file_key(video_path),
@@ -606,14 +602,14 @@ def run_evaluation(
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Windowed Ollama Clef 27B video evaluation")
+    parser = argparse.ArgumentParser(description="Windowed Hugging Face Clef 27B video evaluation")
     parser.add_argument("--config", default=str(SCRIPT_DIR / "config.yaml"))
     parser.add_argument("--questions", required=True, help="Shared evaluation questions YAML")
-    parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
+    parser.add_argument("--clef-url", default="http://127.0.0.1:8000")
     parser.add_argument("command", choices=["run"])
     args = parser.parse_args(argv)
     if args.command == "run":
-        run_evaluation(Path(args.config), Path(args.questions), args.ollama_url)
+        run_evaluation(Path(args.config), Path(args.questions), args.clef_url)
 
 
 if __name__ == "__main__":

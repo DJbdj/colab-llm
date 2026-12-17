@@ -92,7 +92,7 @@ class Clef27BWindowTests(unittest.TestCase):
             )
             cfg = base.Config(
                 raw={"video": {"window_sec": 30, "overlap_sec": 0, "frames_per_window": 1}},
-                model={"id": "clef:27b"},
+                model={"id": "Cloudflare/clef"},
                 scan={},
                 scoring={"pass_threshold": 75, "review_threshold": 50, "min_confidence": 0.6},
                 duration_buckets={},
@@ -119,17 +119,17 @@ class Clef27BWindowTests(unittest.TestCase):
                     "_sample_window_frames",
                     side_effect=lambda path, *_args: seen_paths.append(path) or [frame],
                 ),
-                patch.object(curator, "_ollama_chat", return_value=answer) as ollama_chat,
+                patch.object(curator, "_clef_systemone", return_value=answer) as clef_systemone,
             ):
-                first = curator._evaluate_video(cfg, source, windows_dir, "http://localhost:11434")
-                second = curator._evaluate_video(cfg, source, windows_dir, "http://localhost:11434")
+                first = curator._evaluate_video(cfg, source, windows_dir, "http://localhost:8000")
+                second = curator._evaluate_video(cfg, source, windows_dir, "http://localhost:8000")
 
             self.assertEqual(first["status"], "ok")
             self.assertEqual(second["window_count"], 1)
             self.assertEqual(len(seen_paths), 1)
             self.assertNotEqual(seen_paths[0], source)
             self.assertFalse(seen_paths[0].exists())
-            ollama_chat.assert_called_once()
+            clef_systemone.assert_called_once()
             self.assertEqual(len(list(windows_dir.glob("*.json"))), 1)
 
     def test_jsonl_append_recovers_an_interrupted_final_line(self):
