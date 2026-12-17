@@ -1,0 +1,49 @@
+# Questions and weights for the Clef 27B evaluator.
+questions:
+  - key: has_watermark
+    type: bool
+    weight: -12
+    instructions: >
+      Does a persistent, clearly visible watermark, channel logo, or station
+      identification code appear for most of the video?
+    criteria:
+      true_description: A fixed watermark, logo, or channel code is visible for most of the runtime.
+      false_description: No persistent watermark; at most brief, partial, or easily missed markings.
+
+  - key: has_hardsub
+    type: bool
+    weight: -6
+    instructions: "Are there burned-in (hardcoded) subtitles displayed for most of the video?"
+    criteria:
+      true_description: Subtitles are burned into the picture for most of the runtime.
+      false_description: No burned-in subtitles, or only occasional brief ones.
+
+  - key: is_uncut
+    type: bool
+    weight: 10
+    instructions: "Is this a full, uncut version of the content rather than a teaser, preview, or clip?"
+    criteria:
+      true_description: A complete, continuous piece of content.
+      false_description: A preview, teaser, compilation, or clearly edited short version.
+
+  - key: favorite_outfit
+    type: bool
+    weight: 15
+    instructions: >
+      Is the main subject wearing clothing the user likes — specifically
+      lace, stockings, lingerie, or a distinctive costume?
+    criteria:
+      true_description: The main subject is clearly wearing one of the preferred garments for most of the time.
+      false_description: Plain everyday wear, bare, or the preferred garment only appears briefly or partially.
+
+  - key: quality
+    type: score
+    weight: 15
+    instructions: >
+      Rate the visual production quality of the video, considering resolution
+      and sharpness, lighting, and camera stability.
+    criteria:
+      - "Poor: blurry, dark, or shaky throughout."
+      - "Fair: mostly watchable but with noticeable flaws such as compression artifacts, occasional blur, or poor lighting."
+      - "Good: clear and stable with solid lighting."
+      - "Excellent: professional-grade visual quality with crisp, stable images and balanced lighting."
