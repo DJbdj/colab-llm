@@ -13,6 +13,47 @@ from scripts.clef_27b import clef_27b_curator as curator
 
 
 class Clef27BWindowTests(unittest.TestCase):
+    def test_bool_question_type_normalizes_to_systemone_boolean(self):
+        cfg = SimpleNamespace(
+            questions=[
+                base.Question(
+                    key="visible",
+                    type="bool",
+                    weight=1,
+                    instructions="",
+                    criteria={"true_description": "yes", "false_description": "no"},
+                )
+            ],
+            model={"request_timeout_seconds": 10},
+        )
+        curator._normalize_question_types(cfg)
+        response = BytesIO(
+            json.dumps(
+                {"answers": {"visible": {"probabilities": {"true": 1, "false": 0}}}}
+            ).encode()
+        )
+        with patch.object(curator.urllib.request, "urlopen", return_value=response) as urlopen:
+            answer = curator._clef_systemone(cfg, "prompt", [], "http://localhost:8000")
+
+        payload = json.loads(urlopen.call_args.args[0].data)
+        self.assertEqual(payload["questions"]["visible"]["type"], "noul")
+        self.assertEqual(answer["visible"]["type"], "noul")
+
+    def test_27b_questions_file_loads_with_independent_bool_types(self):
+        cfg = curator.load_config(
+            curator.SCRIPT_DIR / "config.yaml",
+            curator.SCRIPT_DIR / "questions.yaml",
+        )
+        self.assertEqual(cfg.questions[0].key, "has_watermark")
+        self.assertEqual(cfg.questions[0].type, "noul")
+
+    def test_custom_question_type_is_rejected_by_evaluator(self):
+        cfg = SimpleNamespace(
+            questions=[base.Question(key="visible", type="custom", weight=1, instructions="")]
+        )
+        with self.assertRaisesRegex(ValueError, "supported types are bool"):
+            curator._normalize_question_types(cfg)
+
     def test_systemone_request_includes_bearer_key_when_configured(self):
         cfg = SimpleNamespace(
             questions=[base.Question(key="visible", type="noul", weight=1, instructions="")],

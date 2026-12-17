@@ -89,14 +89,18 @@ video processing need additional GPU memory.
 
 `clef_27b/clef_27b_curator.py` is the high-fidelity, time-window evaluator used
 by `notebooks/14_serve_clef_27b.ipynb`. Its runtime settings live in
-`scripts/clef_27b/config.yaml`; question definitions and weights remain shared
-with Clef-Flash 9B in `scripts/questions.yaml` (or the existing
-`MyDrive/Clef-Flash-questions.yaml` override).
+`scripts/clef_27b/config.yaml`; question definitions and weights are isolated
+in `scripts/clef_27b/questions.yaml` (or the separate
+`MyDrive/Clef-27B-questions.yaml` override), so the 9B settings are not read
+or modified.
 
 On Colab, the notebook downloads `Cloudflare/clef` with
 `huggingface_hub.snapshot_download`, loads it through the release's
 `joint_schema_model`, and starts a Bearer-protected `/v1/systemone` service.
-Evaluation itself calls that local endpoint with the shared question schema.
+Evaluation itself calls that local endpoint with the 27B question schema.
+The editor accepts custom type strings for configuration; evaluation supports
+`bool`, `noul`, `choice`, and `score`. The `bool` alias is translated to
+SystemOne's `noul` boolean type.
 
 Each video is copied from Drive to `/tmp/clef_work/` before `ffprobe` or frame
 decoding. Windows cover the full duration in order, and each window's selected
@@ -122,5 +126,5 @@ from the repository root:
 ```bash
 python scripts/clef_27b/clef_27b_curator.py \
   --config scripts/clef_27b/config.yaml \
-  --questions scripts/questions.yaml run
+  --questions scripts/clef_27b/questions.yaml run
 ```

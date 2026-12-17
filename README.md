@@ -149,7 +149,7 @@ Notebook 会从仓库下载配置和 Python 源码；在 Colab 中上传 noteboo
 
 `14_serve_clef_27b.ipynb` 使用 Hugging Face 的 `Cloudflare/clef` 权重，通过仓库自带的 `joint_schema_model` 加载并提供本地 `POST /v1/systemone` API。它按其他 notebook 的方式下载并缓存权重，不再安装或启动 Ollama。
 
-此 notebook 与 9B 版本共用 `scripts/questions.yaml` 和 Drive 中的 `MyDrive/Clef-Flash-questions.yaml` 问题/权重文件；27B 的模型、扫描目录、窗口和图像参数单独放在 `scripts/clef_27b/config.yaml`。视频按顺序切成完整时间窗（默认 30 秒，可设 60 秒或 0/5 秒重叠），每窗均匀选 4 帧并在候选帧中优先选择较亮、清晰的画面。最长边默认 1024、32px 对齐、JPEG 92；可调至 1280 或使用 PNG。
+此 notebook 与 9B 使用独立的问题/权重文件：`scripts/clef_27b/questions.yaml` 和 Drive 中的 `MyDrive/Clef-27B-questions.yaml`，不会读取或覆盖 9B 的 `scripts/questions.yaml` / `MyDrive/Clef-Flash-questions.yaml`。27B 的模型、扫描目录、窗口和图像参数单独放在 `scripts/clef_27b/config.yaml`。问题类型可直接自定义输入；`bool` 会映射为 Clef SystemOne 接受的 `noul` 布尔类型，运行支持 `bool`、`noul`、`choice` 和 `score`。视频按顺序切成完整时间窗（默认 30 秒，可设 60 秒或 0/5 秒重叠），每窗均匀选 4 帧并在候选帧中优先选择较亮、清晰的画面。最长边默认 1024、32px 对齐、JPEG 92；可调至 1280 或使用 PNG。
 
 评估器每次只把一个视频顺序复制到 `/tmp/clef_work/`，从本地副本解码，所有窗口完成后立即清理副本。每个完成窗口以独立原子 JSON 文件落到 Drive 结果目录；Colab 断连后重启并再次提交相同问题/配置，会复用已完成窗口，只补跑未完成部分。窗口类别概率估计跨全片汇总后再计算评分。注意：这些概率不是 Clef-Flash 9B 的原始 logits；若需严格概率校准，应使用标注样本进一步校准，并保留低置信度项目供人工复核。SystemOne API URL 使用 `/v1/systemone`；API key 与问题编辑网页共用 notebook 加载的 `LLM_API_KEY`。
 

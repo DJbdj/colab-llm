@@ -124,6 +124,32 @@ class DecisionWebRunLifecycleTests(unittest.TestCase):
         self.assertEqual(status, 422)
         self.assertIn("非空 questions", response["detail"])
 
+    def test_custom_type_can_be_saved_but_not_started(self):
+        custom = """questions:
+  - key: sample
+    type: custom_kind
+    instructions: Does the video contain a visible sample feature?
+    weight: 1
+    criteria:
+      labels:
+        - yes
+        - no
+"""
+        status, _ = self.request("/api/questions/parse", "POST", custom.encode())
+        self.assertEqual(status, 200)
+        self.assertEqual(self.request("/api/questions", "PUT", custom.encode())[0], 200)
+
+        status, response = self.request("/api/run", "POST", custom.encode())
+        self.assertEqual(status, 422)
+        self.assertIn("不支持 type 'custom_kind'", response["detail"])
+
+    def test_bool_type_is_accepted_for_evaluation(self):
+        boolean = QUESTIONS.replace("type: noul", "type: bool")
+        self.assertEqual(self.request("/api/questions", "PUT", boolean.encode())[0], 200)
+        status, response = self.request("/api/run", "POST", boolean.encode())
+        self.assertEqual(status, 200)
+        self.assertTrue(response["started"])
+
 
 if __name__ == "__main__":
     unittest.main()

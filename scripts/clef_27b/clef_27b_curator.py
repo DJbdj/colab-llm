@@ -31,8 +31,20 @@ import video_curator as base
 
 def load_config(config_path: Path, questions_path: Path) -> base.Config:
     cfg = base.Config.load(config_path, questions_path=questions_path)
+    _normalize_question_types(cfg)
     _validate_runtime_config(cfg)
     return cfg
+
+
+def _normalize_question_types(cfg: base.Config) -> None:
+    for question in cfg.questions:
+        if question.type == "bool":
+            question.type = "noul"
+        elif question.type not in {"noul", "choice", "score"}:
+            raise ValueError(
+                f"Unsupported question type {question.type!r} for Clef 27B; "
+                "supported types are bool, noul, choice, and score"
+            )
 
 
 def _validate_runtime_config(cfg: base.Config) -> None:

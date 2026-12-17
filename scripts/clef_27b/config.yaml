@@ -1,5 +1,5 @@
 # Runtime settings for the Hugging Face Clef 27B video evaluator.
-# Evaluation questions and weights are shared with scripts/questions.yaml.
+# Evaluation questions and weights are in the separate questions.yaml file.
 model:
   id: Cloudflare/clef
   num_ctx: 16384

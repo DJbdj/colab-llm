@@ -57,8 +57,12 @@ PAGE = """<!doctype html>
       </div>
       <button id="add-question">＋ 添加问题</button>
     </div>
-    <p class="hint">表单支持是/否、choice、score 类型及其 criteria；切换编辑方式时会同步未保存的修改。</p>
+    <p class="hint">类型可直接输入；评估支持 bool、noul、choice、score。其他自定义类型可保存，但暂不支持启动评估。切换编辑方式时会同步未保存的修改。</p>
     <div id="visual-editor"></div>
+    <datalist id="question-type-options">
+      <option value="bool"></option><option value="noul"></option>
+      <option value="choice"></option><option value="score"></option>
+    </datalist>
     <textarea id="yaml-editor" class="yaml-editor" spellcheck="false" aria-label="问题和权重 YAML" hidden></textarea>
     <div class="actions">
       <button id="save" class="primary">保存到 Drive</button>
@@ -87,7 +91,7 @@ PAGE = """<!doctype html>
     function textarea(value){const item=node('textarea');item.value=value??'';return item;}
     function makeDefault(type,key){
       const q={key,type,weight:0,instructions:''};
-      if(type==='noul')q.criteria={true_description:'',false_description:''};
+      if(type==='noul'||type==='bool')q.criteria={true_description:'',false_description:''};
       if(type==='choice'){q.criteria={option_a:'',option_b:''};q.option_values={option_a:0,option_b:1};}
       if(type==='score')q.criteria=['',''];
       return q;
@@ -95,20 +99,19 @@ PAGE = """<!doctype html>
     function render(){
       visual.replaceChildren();
       (settings.questions||[]).forEach((q,index)=>{
-        const type=['noul','choice','score'].includes(q.type)?q.type:'noul';
+        const type=typeof q.type==='string'?q.type:'';
         const card=node('article');card.className='question';card.dataset.index=index;card.dataset.renderedType=type;
         const head=node('div');head.className='card-head';head.append(node('h2','问题 '+(index+1)));
         const remove=node('button','删除问题');remove.type='button';remove.dataset.action='remove-question';remove.className='danger';head.append(remove);card.append(head);
         const grid=node('div');grid.className='grid';
         const key=input(q.key);key.dataset.field='key';grid.append(field('字段 key',key));
         const weight=input(q.weight,'number');weight.step='any';weight.dataset.field='weight';grid.append(field('权重（可为负数）',weight));
-        const select=node('select');select.dataset.field='type';
-        [['noul','是/否 (noul)'],['choice','选项 (choice)'],['score','等级评分 (score)']].forEach(([value,label])=>{const option=node('option',label);option.value=value;select.append(option);});
-        select.value=type;grid.append(field('问题类型',select));
+        const typeInput=input(type);typeInput.setAttribute('list','question-type-options');typeInput.dataset.field='type';
+        grid.append(field('问题类型（可自定义）',typeInput));
         const instructions=textarea(q.instructions);instructions.dataset.field='instructions';grid.append(field('问题说明 / instructions',instructions,'full'));
         card.append(grid);
         const criteria=node('div');criteria.className='criteria';criteria.append(node('strong','判断标准 / criteria'));
-        if(type==='noul'){
+        if(type==='noul'||type==='bool'){
           const descriptions=q.criteria&&typeof q.criteria==='object'?q.criteria:{};
           const pair=node('div');pair.className='grid';
           [['true_description','符合时说明'],['false_description','不符合时说明']].forEach(([key,label])=>{const item=textarea(descriptions[key]);item.dataset.criterion=key;pair.append(field(label,item));});
@@ -117,10 +120,13 @@ PAGE = """<!doctype html>
           const values=q.criteria&&typeof q.criteria==='object'&&!Array.isArray(q.criteria)?q.criteria:{};
           Object.entries(values).forEach(([key,description],rowIndex)=>criteria.append(choiceRow(key,description,q.option_values?.[key],rowIndex)));
           const add=node('button','＋ 添加选项');add.type='button';add.dataset.action='add-choice';criteria.append(add);
-        }else{
+        }else if(type==='score'){
           const levels=Array.isArray(q.criteria)?q.criteria:[];
           levels.forEach((description,rowIndex)=>criteria.append(scoreRow(description,rowIndex)));
           const add=node('button','＋ 添加评分等级');add.type='button';add.dataset.action='add-score';criteria.append(add);
+        }else{
+          const value=textarea(JSON.stringify(q.criteria??null,null,2));value.dataset.field='custom-criteria';
+          criteria.append(field('自定义 criteria（JSON）',value,'full'));
         }
         card.append(criteria);visual.append(card);
       });
@@ -141,11 +147,11 @@ PAGE = """<!doctype html>
       const updated=JSON.parse(JSON.stringify(settings));
       updated.questions=Array.from(visual.querySelectorAll('.question')).map(card=>{
         const index=Number(card.dataset.index),q={...(settings.questions[index]||{})};
-        const renderedType=card.dataset.renderedType,selectedType=card.querySelector('[data-field="type"]').value;
+        const renderedType=card.dataset.renderedType,selectedType=card.querySelector('[data-field="type"]').value.trim();
         q.key=card.querySelector('[data-field="key"]').value.trim();
         q.weight=Number(card.querySelector('[data-field="weight"]').value);
         q.type=selectedType;q.instructions=card.querySelector('[data-field="instructions"]').value;
-        if(renderedType==='noul'){
+        if(renderedType==='noul'||renderedType==='bool'){
           q.criteria={true_description:card.querySelector('[data-criterion="true_description"]').value,false_description:card.querySelector('[data-criterion="false_description"]').value};
           delete q.option_values;
         }else if(renderedType==='choice'){
@@ -156,9 +162,12 @@ PAGE = """<!doctype html>
             q.criteria[key]=row.querySelector('[data-option-field="description"]').value;
             q.option_values[key]=Number(row.querySelector('[data-option-field="value"]').value);
           });
-        }else{
+        }else if(renderedType==='score'){
           q.criteria=Array.from(card.querySelectorAll('.score-row [data-level-field="description"]'),item=>item.value);
           delete q.option_values;
+        }else{
+          try{q.criteria=JSON.parse(card.querySelector('[data-field="custom-criteria"]').value);}
+          catch(error){throw new Error(q.key+': 自定义 criteria 必须是有效 JSON');}
         }
         return q;
       });
@@ -197,14 +206,16 @@ PAGE = """<!doctype html>
     }
     document.querySelector('#load').onclick=load;
     document.querySelectorAll('.tab').forEach(button=>button.onclick=()=>setMode(button.dataset.mode));
-    document.querySelector('#add-question').onclick=()=>{settings=collectForm();settings.questions.push(makeDefault('noul','new_question_'+(settings.questions.length+1)));render();};
+    document.querySelector('#add-question').onclick=()=>{settings=collectForm();settings.questions.push(makeDefault('bool','new_question_'+(settings.questions.length+1)));render();};
     visual.addEventListener('change',event=>{
       if(event.target.matches('[data-field="type"]')){
-        const card=event.target.closest('.question'),index=Number(card.dataset.index),nextType=event.target.value;
+        const card=event.target.closest('.question'),index=Number(card.dataset.index),previousType=card.dataset.renderedType;
         try{
           settings=collectForm();
-          const previous=settings.questions[index];
-          settings.questions[index]={...makeDefault(nextType,previous.key),weight:previous.weight,instructions:previous.instructions};
+          const question=settings.questions[index];
+          if(['noul','bool','choice','score'].includes(question.type)&&question.type!==previousType){
+            settings.questions[index]={...makeDefault(question.type,question.key),weight:question.weight,instructions:question.instructions};
+          }
           render();
         }catch(error){event.target.value=card.dataset.renderedType;showStatus('配置无法同步：'+error.message,true);}
       }
@@ -237,7 +248,7 @@ PAGE = """<!doctype html>
 </html>"""
 
 
-def validate_questions(document: str) -> None:
+def validate_questions(document: str, *, for_run: bool = False) -> None:
     try:
         data = yaml.safe_load(document)
     except yaml.YAMLError as error:
@@ -253,8 +264,15 @@ def validate_questions(document: str) -> None:
         if not isinstance(key, str) or not key or key in keys:
             raise HTTPException(status_code=422, detail=f"第 {index + 1} 个问题 key 无效或重复")
         keys.add(key)
-        if question.get("type") not in {"noul", "choice", "score"}:
-            raise HTTPException(status_code=422, detail=f"{key}: type 必须为 noul / choice / score")
+        question_type = question.get("type")
+        if not isinstance(question_type, str) or not question_type.strip():
+            raise HTTPException(status_code=422, detail=f"{key}: type 必须是非空字符串")
+        supported_types = {"bool", "noul", "choice", "score"}
+        if for_run and question_type not in supported_types:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{key}: 当前评估器不支持 type {question_type!r}；支持 bool / noul / choice / score",
+            )
         if not isinstance(question.get("instructions"), str) or not question["instructions"].strip():
             raise HTTPException(status_code=422, detail=f"{key}: instructions 不能为空")
         try:
@@ -265,11 +283,11 @@ def validate_questions(document: str) -> None:
             raise HTTPException(status_code=422, detail=f"{key}: weight 必须是有限数字")
         criteria = question.get("criteria")
         if criteria is not None and (
-            (question["type"] in {"noul", "choice"} and not isinstance(criteria, dict))
-            or (question["type"] == "score" and not isinstance(criteria, list))
+            (question_type in {"noul", "bool", "choice"} and not isinstance(criteria, dict))
+            or (question_type == "score" and not isinstance(criteria, list))
         ):
             raise HTTPException(status_code=422, detail=f"{key}: criteria 类型与问题类型不匹配")
-        if question["type"] == "choice" and isinstance(criteria, dict):
+        if question_type == "choice" and isinstance(criteria, dict):
             if any(not isinstance(option, str) or not option for option in criteria):
                 raise HTTPException(status_code=422, detail=f"{key}: choice criteria 的选项 key 不能为空")
         option_values = question.get("option_values")
@@ -381,7 +399,7 @@ def create_app(
             question_settings = body.decode("utf-8")
         except UnicodeDecodeError as error:
             raise HTTPException(status_code=400, detail="Question settings must be UTF-8") from error
-        validate_questions(question_settings)
+        validate_questions(question_settings, for_run=True)
 
         with settings_lock:
             if not persistent_questions_path.is_file():
