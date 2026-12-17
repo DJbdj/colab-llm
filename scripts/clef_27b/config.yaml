@@ -1,7 +1,7 @@
-# Runtime settings for the Ollama Clef 27B video evaluator.
+# Runtime settings for the Hugging Face Clef 27B video evaluator.
 # Evaluation questions and weights are shared with scripts/questions.yaml.
 model:
-  id: clef:27b
+  id: Cloudflare/clef
   num_ctx: 16384
   keep_alive: 30m
   request_timeout_seconds: 900

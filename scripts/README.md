@@ -85,7 +85,7 @@ curator module was loaded. Error-status videos are retried on the next run.
 The default model weights require about 20 GB in BF16; longer inputs and
 video processing need additional GPU memory.
 
-## Ollama Clef 27B video evaluator
+## Hugging Face Clef 27B video evaluator
 
 `clef_27b/clef_27b_curator.py` is the high-fidelity, time-window evaluator used
 by `notebooks/14_serve_clef_27b.ipynb`. Its runtime settings live in
@@ -93,12 +93,10 @@ by `notebooks/14_serve_clef_27b.ipynb`. Its runtime settings live in
 with Clef-Flash 9B in `scripts/questions.yaml` (or the existing
 `MyDrive/Clef-Flash-questions.yaml` override).
 
-On Colab, the notebook installs Ollama, pulls `clef:27b`, and starts a
-Bearer-protected OpenAI-compatible `/v1/chat/completions` proxy. Evaluation
-itself calls local Ollama. The runtime defaults are a single concurrent
-request/model, Flash Attention, 30-minute keep-alive, F16 KV cache, and 16K
-context; `model.num_ctx` can be set to 8192. Ollama may offload layers into
-system RAM when the GPU cannot hold the full model/context.
+On Colab, the notebook downloads `Cloudflare/clef` with
+`huggingface_hub.snapshot_download`, loads it through the release's
+`joint_schema_model`, and starts a Bearer-protected `/v1/systemone` service.
+Evaluation itself calls that local endpoint with the shared question schema.
 
 Each video is copied from Drive to `/tmp/clef_work/` before `ffprobe` or frame
 decoding. Windows cover the full duration in order, and each window's selected
@@ -118,8 +116,8 @@ response; they are not Clef-Flash 9B's native schema logits. If decisions
 require calibrated probabilities, calibrate against labeled examples and keep
 low-confidence records for manual review.
 
-For a local Ollama service, install `scripts/clef_27b/requirements.txt`, start
-`ollama serve`, and run from the repository root:
+For a local Clef service, install `scripts/clef_27b/requirements.txt` and run
+from the repository root:
 
 ```bash
 python scripts/clef_27b/clef_27b_curator.py \
