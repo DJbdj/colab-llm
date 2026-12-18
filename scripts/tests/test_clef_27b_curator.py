@@ -128,6 +128,22 @@ class Clef27BWindowTests(unittest.TestCase):
         self.assertEqual(normalized["kind"]["choice"], "b")
         self.assertAlmostEqual(normalized["quality"]["score"], 0.75)
 
+    def test_normalizes_noul_without_probabilities_object(self):
+        cfg = SimpleNamespace(
+            questions=[
+                base.Question(key="visible", type="noul", weight=1, instructions="")
+            ]
+        )
+        response = {
+            "answers": {
+                "visible": {"type": "noul", "noul": 0.7585},
+            }
+        }
+        normalized = curator._normalize_answers(response, cfg)
+        self.assertAlmostEqual(normalized["visible"]["noul"], 0.7585)
+        self.assertAlmostEqual(normalized["visible"]["probabilities"]["true"], 0.7585)
+        self.assertAlmostEqual(normalized["visible"]["probabilities"]["false"], 0.2415)
+
     def test_q4_kv_cache_is_rejected(self):
         cfg = SimpleNamespace(
             raw={"video": {}},

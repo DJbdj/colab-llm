@@ -213,9 +213,27 @@ def _normalize_answers(response: Any, cfg: base.Config) -> dict[str, dict[str, A
         if not isinstance(raw, dict):
             raise ValueError(f"Model response is missing question {question.key!r}")
         if question.type == "noul":
-            distribution = _probability_map(
-                raw.get("probabilities"), ["true", "false"], question.key
-            )
+            if isinstance(raw.get("probabilities"), dict):
+                distribution = _probability_map(
+                    raw.get("probabilities"), ["true", "false"], question.key
+                )
+            elif "noul" in raw:
+                noul = raw["noul"]
+                if isinstance(noul, bool) or not isinstance(noul, (int, float)):
+                    raise ValueError(
+                        f"{question.key}: noul probability is missing or not numeric"
+                    )
+                noul = float(noul)
+                if not math.isfinite(noul) or not 0 <= noul <= 1:
+                    raise ValueError(
+                        f"{question.key}: noul probability must be finite and between 0 and 1"
+                    )
+                distribution = {"true": noul, "false": 1.0 - noul}
+            else:
+                raise ValueError(
+                    f"{question.key}: model response must include a probability object "
+                    "or noul probability"
+                )
             output[question.key] = {
                 "type": "noul",
                 "noul": distribution["true"],
